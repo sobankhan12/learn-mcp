@@ -1,0 +1,51 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "learn-mcp-step-04",
+  "main": "src/index.ts",
+  // Set to the day this step was created, in UTC. Node.js compatibility is on
+  // by default from 2026-08-04, so no nodejs_compat flag is needed.
+  "compatibility_date": "2026-12-05",
+  "observability": { "enabled": true },
+  // Serve only at the workers.dev URL. Preview URLs would add another public
+  // URL for every uploaded version, each with its own copy of this sign-in
+  // server, and their origin doesn't match BETTER_AUTH_URL anyway.
+  "workers_dev": true,
+  "preview_urls": false,
+  // Better Auth imports Zod as "zod/v4" while our code and the MCP SDK import
+  // "zod". Bundled for Workers, the two paths load Zod's classes in an order
+  // where `lazy()` runs before `ZodLazy` exists ("ZodLazy is not a
+  // constructor" at startup). Pointing "zod/v4" at "zod" makes every package
+  // share one copy of Zod 4, which is also smaller.
+  "alias": { "zod/v4": "zod" },
+  // Better Auth's public origin: the issuer, redirects and the MCP resource
+  // (<this URL>/mcp) are built from it. .dev.vars overrides it for local dev.
+  // BETTER_AUTH_SECRET is a secret: `npx wrangler secret put BETTER_AUTH_SECRET`
+  // for production, and .dev.vars locally. Never put it in this file.
+  "vars": {
+    "BETTER_AUTH_URL": "https://learn-mcp-step-04.soban-mcp.workers.dev"
+  },
+  // The notes live in Workers KV, in this step's own namespace, so step 03's
+  // notes are never touched. Created with:
+  //   npx wrangler kv namespace create learn-mcp-step-04-notes
+  // Local dev and tests use a local KV simulation; the id is used on deploy.
+  "kv_namespaces": [
+    {
+      "binding": "NOTES",
+      "id": "2a4a1212d3414886b35f500069d68938"
+    }
+  ],
+  // Better Auth's database: users, sessions, companies, members and OAuth
+  // clients and tokens. D1 holds auth data only; business data never goes
+  // here. Created with:
+  //   npx wrangler d1 create learn-mcp-step-04-auth
+  // Migrations live in ./migrations (generated with `npm run auth:generate`)
+  // and are applied with `npm run db:migrate:local` / `npm run db:migrate:remote`.
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "learn-mcp-step-04-auth",
+      "database_id": "70e67efc-3447-4577-b177-7464d85d2b3e",
+      "migrations_dir": "migrations"
+    }
+  ]
+}

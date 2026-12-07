@@ -1,0 +1,5 @@
+# Copy this file to .dev.vars (git-ignored, never committed) for local dev.
+# Local origin of `npm run dev`; overrides the production URL in wrangler.jsonc.
+BETTER_AUTH_URL=http://localhost:8787
+# Generate your own, e.g.: node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"
+BETTER_AUTH_SECRET=replace-with-a-random-32-byte-secret

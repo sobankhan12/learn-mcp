@@ -1,0 +1,9 @@
+{
+  // Tests get the vitest-plugin types (cloudflare:test, cloudflare:workers
+  // exports); the Worker's own code in src/ does not.
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "types": ["../worker-configuration.d.ts", "node", "@cloudflare/vitest-plugin/types"]
+  },
+  "include": ["./**/*.ts", "../src/**/*.ts", "../worker-configuration.d.ts"]
+}
