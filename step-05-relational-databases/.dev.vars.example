@@ -1,0 +1,8 @@
+# Copy this file to .dev.vars (git-ignored, never committed) for local dev.
+# Local origin of `npm run dev`; overrides the production URL in wrangler.jsonc.
+BETTER_AUTH_URL=http://localhost:8787
+# Generate your own, e.g.: node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"
+BETTER_AUTH_SECRET=replace-with-a-random-32-byte-secret
+# Neon (sslmode=verify-full checks the certificate): the step-05 branch's POOLED connection string (its host ends in -pooler).
+# Neon console > your project > branch step-05 > Connect > "Connection pooling" on.
+DATABASE_URL=postgresql://replace-with-user:replace-with-password@replace-with-host-pooler.neon.tech/neondb?sslmode=verify-full
