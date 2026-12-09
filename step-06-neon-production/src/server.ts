@@ -1,6 +1,7 @@
 import { McpServer } from "@modelcontextprotocol/server";
 import { registerAnswerBusinessQuestion } from "./tools/answer-business-question";
 import { registerCompareDesigns } from "./tools/compare-designs";
+import { registerCreateOrder } from "./tools/create-order";
 import { registerDescribeSchema } from "./tools/describe-schema";
 import { registerGetSalesSummary } from "./tools/get-sales-summary";
 import { registerListCompanyMembers } from "./tools/list-company-members";
@@ -28,7 +29,7 @@ export function createServer(): McpServer {
     },
   );
 
-  // Read-only sales tools over Neon. Each one runs only fixed SQL written in
+  // Sales tools over Neon. Each one runs only fixed SQL written in
   // src/sales/, scoped to the caller's company; the model never sends SQL.
   registerDescribeSchema(server);
   registerAnswerBusinessQuestion(server);
@@ -38,6 +39,9 @@ export function createServer(): McpServer {
   // model's context: a page of orders, or totals by month, product or customer.
   registerListOrders(server);
   registerGetSalesSummary(server);
+
+  // The one tool that writes: a new order and its lines, in one transaction.
+  registerCreateOrder(server);
 
   // Admin only: the role check is inside the tool, against the live role.
   registerListCompanyMembers(server);

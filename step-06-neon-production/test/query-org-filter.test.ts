@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import * as comparisons from "../src/sales/comparisons";
+import * as createOrder from "../src/sales/create-order";
 import * as orders from "../src/sales/orders";
 import * as questions from "../src/sales/questions";
 import * as summary from "../src/sales/summary";
@@ -38,6 +39,8 @@ function toolQueries(): { name: string; sql: string; params: unknown[] }[] {
     { name: "list_orders count", sql: orders.COUNT_ORDERS_SQL, params: [...range, null, null] },
     ...summary.GROUP_BY.map((g) => ({ name: `summary by ${g}`, sql: summary.SUMMARY_SQL[g], params: [...range, 24] })),
     { name: "summary totals", sql: summary.SUMMARY_TOTALS_SQL, params: range },
+    { name: "create_order customer", sql: createOrder.FIND_CUSTOMER_SQL, params: [EMPTY, "Lahore Mart"] },
+    { name: "create_order products", sql: createOrder.FIND_PRODUCTS_SQL, params: [EMPTY, ["sugar 1kg", "cooking oil 5l"]] },
   ];
 }
 
@@ -51,7 +54,7 @@ function exportedStatements(): Set<string> {
       for (const v of Object.values(value)) collect(v);
     }
   };
-  for (const module of [comparisons, orders, questions, summary]) collect(module);
+  for (const module of [comparisons, createOrder, orders, questions, summary]) collect(module);
   return found;
 }
 
@@ -81,6 +84,25 @@ describe("every tool query filters on the caller's company", () => {
       return found;
     });
     expect(leaks).toEqual([]);
+  });
+});
+
+describe("create_order's line insert prices only the caller's own products", () => {
+  it("copies no other company's product into an order, even with the policy bypassed", async () => {
+    const inserted = await withOwnerDb(async (db) => {
+      // Real products and a real order of some other company, as the owner (BYPASSRLS).
+      const products = (await db.query<{ id: string }>("SELECT product_id::text AS id FROM products LIMIT 3")).rows.map((r) => r.id);
+      const order = (await db.query<{ id: string }>("SELECT order_id::text AS id FROM orders LIMIT 1")).rows[0]?.id;
+      expect(products.length, "the dev branch should have products").toBeGreaterThan(0);
+      await db.query("BEGIN");
+      try {
+        const { rowCount } = await db.query(createOrder.INSERT_LINES_SQL, [EMPTY, order, products, products.map(() => 1)]);
+        return rowCount;
+      } finally {
+        await db.query("ROLLBACK");
+      }
+    });
+    expect(inserted).toBe(0);
   });
 });
 

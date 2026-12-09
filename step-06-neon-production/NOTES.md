@@ -80,6 +80,15 @@ Why bug 2 doesn't leak: outside `forTenant` no company is set, and the policy fa
 
 Why bug 3 needs its own check: the matrix looks at what comes out, and row-level security makes the output correct even though the query is wrong. The query check takes the policy away (the owner has `BYPASSRLS` on Neon) and asks each query, for an empty company, for its rows. A correct query returns nothing, and a query missing its filter returns everyone's. The check also fails if a sales module exports a query it doesn't cover, so new queries can't skip it.
 
+## create_order (prompt 5)
+
+- **One transaction.** `create_order` runs inside `forTenant`: find the customer, lock and read the products, insert the order, insert the lines. If any step fails, everything rolls back, so there's never an order without its lines (tested by forcing a failure after the order insert).
+- **Prices come from the database, not the model.** The input has no price field (an extra field is refused). The line insert copies `products.list_price` into `order_items.unit_price` in the same SQL statement, and the products are read `FOR SHARE`, so the price can't change mid-order. This is the "copy we keep on purpose" from step 5: the line keeps the price it was sold at.
+- **Duplicate order numbers.** The insert uses `ON CONFLICT (org_id, order_number) DO NOTHING`. No row back means the number is taken, and the tool says so clearly instead of failing with a database error. Numbers are per company, so another company can use the same number.
+- **Not found.** An unknown customer or product, or one that belongs to another company, gets the same `notFound` message, so nobody can probe another company's names.
+- **Annotations.** `readOnlyHint: false` (it writes), `destructiveHint: false` (it only adds, never changes or deletes), `idempotentHint: false` (a second call errors instead of doing nothing).
+- **Checks.** `test/create-order.test.ts` (happy path, duplicate, not found, bad input, rollback). The data matrix calls it as company B with A's customer (by name and email) and A's product, and the query check runs its lookups and line insert with row-level security bypassed.
+
 ## Production
 
 - **Live MCP URL:** https://learn-mcp-step-06.soban-mcp.workers.dev/mcp
@@ -108,10 +117,11 @@ Summaries:
 - "Who are my top 5 customers by revenue, and what share of revenue is each?"
 - "Which products sold best between January and March 2026?"
 
-Creating an order (needs `create_order`, prompt 5, which isn't built yet):
+Creating an order:
 - "Create order WEB-1001 for Lahore Mart dated today: 3 Cooking Oil 5L and 10 Sugar 1kg."
 - "Show me order WEB-1001 in my latest orders."
 - "Create order WEB-1001 again." (should be refused as a duplicate, not create a second order)
+- "Create order WEB-1002 for Lahore Mart: 2 Unicorn Milk." (should say no such product, and save nothing)
 
 Checking isolation:
 - Sign in with a second account in another company and ask "Show me my latest orders": it must see none of the first company's orders.

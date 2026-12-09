@@ -191,9 +191,13 @@ describe("data matrix: every business table, as company B", { timeout: 120_000 }
 /**
  * Every tool, with arguments that reach every query it can run. `ownRows`
  * marks the calls whose answer must include A's marked rows when A asks.
+ * `echoes` are B's own input that the tool repeats back ("No customer
+ * \"Secret Customer A\" in your company"): they're removed before looking for
+ * A's data, because B typing a name isn't A's data leaking.
+ * `refused` marks calls B must get an error for.
  * A new tool must be added here, or the coverage test below fails.
  */
-const CALLS: { tool: string; args: Record<string, unknown>; ownRows?: boolean }[] = [
+const CALLS: { tool: string; args: Record<string, unknown>; ownRows?: boolean; echoes?: string[]; refused?: boolean }[] = [
   { tool: "describe_schema", args: {} },
   ...QUESTION_NAMES.map((question) => ({
     tool: "answer_business_question",
@@ -206,6 +210,31 @@ const CALLS: { tool: string; args: Record<string, unknown>; ownRows?: boolean }[
   { tool: "list_orders", args: { product: "secret" }, ownRows: true },
   ...GROUP_BY.map((group_by) => ({ tool: "get_sales_summary", args: { group_by, limit: 24 }, ownRows: group_by !== "month" })),
   { tool: "list_company_members", args: {} },
+  // create_order as B, pointing at A's customer, by name and by email, and at A's product.
+  {
+    tool: "create_order",
+    args: { order_number: "MATRIX-1", customer: "Secret Customer A", lines: [{ product: "Sugar 1kg", quantity: 1 }] },
+    echoes: ["Secret Customer A"],
+    refused: true,
+  },
+  {
+    tool: "create_order",
+    args: { order_number: "MATRIX-2", customer: "secret-a@example.com", lines: [{ product: "Sugar 1kg", quantity: 1 }] },
+    echoes: ["secret-a@example.com"],
+    refused: true,
+  },
+  {
+    tool: "create_order",
+    args: { order_number: "MATRIX-3", customer: "Lahore Mart", lines: [{ product: "Secret Product A", quantity: 1 }] },
+    echoes: ["Secret Product A"],
+    refused: true,
+  },
+  // A's order number is free in B's company: B can use it, and sees only its own order.
+  {
+    tool: "create_order",
+    args: { order_number: "SECRET-A-1", customer: "Lahore Mart", lines: [{ product: "Sugar 1kg", quantity: 1 }] },
+    echoes: ["SECRET-A-1"],
+  },
 ];
 
 async function call(c: Connection, tool: string, args: Record<string, unknown>): Promise<string> {
@@ -222,8 +251,10 @@ describe("data matrix: every tool, as company B", { timeout: 180_000 }, () => {
   });
 
   it("finds nothing of A's in any tool's answer", async () => {
-    for (const { tool, args } of CALLS) {
-      const answer = await call(bob, tool, args);
+    for (const { tool, args, echoes, refused } of CALLS) {
+      let answer = await call(bob, tool, args);
+      if (refused !== undefined) expect(answer.includes('"isError":true'), `${tool} ${JSON.stringify(args)} refused`).toBe(refused);
+      for (const echo of echoes ?? []) answer = answer.split(echo).join("");
       expect(answer, `${tool} ${JSON.stringify(args)}`).not.toMatch(MARKER);
       expect(answer, `${tool} ${JSON.stringify(args)}`).not.toContain(alice.orgId);
       expect(answer, `${tool} ${JSON.stringify(args)}`).not.toContain(alice.userId);
