@@ -1,0 +1,240 @@
+import type { Client } from "pg";
+import { beforeAll, describe, expect, it } from "vitest";
+import copyDemoCompany from "../db/seed/copy-demo-company.sql?raw";
+import { withDb } from "../src/db/client";
+import { COMPARISON_NAMES } from "../src/sales/comparisons";
+import { QUESTION_NAMES } from "../src/sales/questions";
+import { GROUP_BY } from "../src/sales/summary";
+import { rpc } from "./helpers/mcp";
+import { type Connection, signUpAndConnect } from "./helpers/oauth";
+import { setTenant, withOwnerDb } from "./helpers/owner-db";
+
+// The data matrix (book lesson 19.12): act as company B against every
+// business table and every tool, and find nothing of company A's.
+//
+// Both companies get a copy of the demo sales, so every tool has real data
+// to return. A also gets marked rows that only it has ("Secret ..."), so a
+// leak shows up as one of those values in B's results. And as A, the same
+// tools must find those rows: a tool that sees nothing at all (for example
+// one whose query runs outside forTenant, with no company set) fails here
+// too, instead of passing quietly because nothing leaked.
+
+/**
+ * A's marked values. Not the bare word "secret": list_orders repeats its
+ * search term ("No orders for customer contains secret"), and that's B's own
+ * input, not A's data.
+ */
+const MARKER = /Secret (Customer|Product|Category) A|SECRET-A-1|Secretville|secret-a@example\.com/i;
+
+let alice: Connection; // company A
+let bob: Connection; // company B
+
+/** A's rows the insert attempts point at (ids are A's, not B's). */
+let aIds: { category: string; customer: string; product: string; otherProduct: string; order: string };
+
+async function seed(orgId: string): Promise<void> {
+  await withOwnerDb(async (db) => {
+    await db.query("BEGIN");
+    await db.query("SELECT set_config('seed.target_org', $1, true)", [orgId]);
+    await db.query(copyDemoCompany);
+    await db.query("COMMIT");
+  });
+}
+
+beforeAll(async () => {
+  alice = await signUpAndConnect();
+  bob = await signUpAndConnect();
+  await seed(alice.orgId);
+  await seed(bob.orgId);
+
+  aIds = await withOwnerDb(
+    async (db) => {
+      const one = async (sql: string, params: unknown[] = []) => Object.values((await db.query(sql, params)).rows[0] ?? {})[0] as string;
+      const A = alice.orgId;
+      const category = await one("INSERT INTO categories (org_id, name) VALUES ($1, 'Secret Category A') RETURNING category_id", [A]);
+      const customer = await one(
+        "INSERT INTO customers (org_id, name, email, city) VALUES ($1, 'Secret Customer A', 'secret-a@example.com', 'Secretville') RETURNING customer_id",
+        [A],
+      );
+      const product = await one(
+        "INSERT INTO products (org_id, category_id, name, list_price) VALUES ($1, $2, 'Secret Product A', 999) RETURNING product_id",
+        [A, category],
+      );
+      const order = await one(
+        "INSERT INTO orders (org_id, order_number, customer_id, order_date) VALUES ($1, 'SECRET-A-1', $2, '2026-11-30') RETURNING order_id",
+        [A, customer],
+      );
+      await db.query("INSERT INTO order_items (org_id, order_id, product_id, quantity, unit_price) VALUES ($1, $2, $3, 7, 999)", [A, order, product]);
+      await db.query(
+        `INSERT INTO staging.flat_sales (org_id, order_number, order_date, customer_name, customer_email, customer_city, product_name, category, unit_price, quantity)
+         VALUES ($1, 'SECRET-A-1', '2026-11-30', 'Secret Customer A', 'secret-a@example.com', 'Secretville', 'Secret Product A', 'Secret Category A', '999.00', '7')`,
+        [A],
+      );
+      const otherProduct = await one("SELECT product_id FROM products WHERE org_id = $1 AND name <> 'Secret Product A' LIMIT 1", [A]);
+      return { category, customer, product, otherProduct, order };
+    },
+    { tenant: alice.orgId },
+  );
+});
+
+/**
+ * Runs `work` as the Worker's role (stockroom_app) acting for `orgId`, in a
+ * transaction that is always rolled back, so an attempt that wrongly
+ * succeeds leaves nothing behind.
+ */
+function asCompany<T>(orgId: string, work: (db: Client) => Promise<T>): Promise<T> {
+  return withDb(async (db) => {
+    await db.query("BEGIN");
+    try {
+      await setTenant(db, orgId);
+      return await work(db);
+    } finally {
+      await db.query("ROLLBACK");
+    }
+  });
+}
+
+/**
+ * The row count of a statement, or "denied" when the role may not run it at
+ * all. Runs inside a savepoint, so a refusal doesn't end the transaction and
+ * many attempts can share one connection.
+ */
+async function attempt(db: Client, sql: string, params: unknown[] = []): Promise<number | "denied"> {
+  await db.query("SAVEPOINT attempt");
+  try {
+    const result = await db.query(sql, params);
+    return result.command === "SELECT" ? Number(result.rows[0]?.n ?? result.rowCount) : (result.rowCount ?? 0);
+  } catch (error) {
+    if ((error as { code?: string }).code === "42501") return "denied";
+    throw error;
+  } finally {
+    await db.query("ROLLBACK TO SAVEPOINT attempt");
+  }
+}
+
+// Each call crosses the internet to Neon, so the matrix gets more time.
+describe("data matrix: every business table, as company B", { timeout: 120_000 }, () => {
+  let tables: string[];
+  beforeAll(async () => {
+    tables = await withOwnerDb(async (db) =>
+      (
+        await db.query<{ name: string }>(
+          `SELECT format('%I.%I', c.table_schema, c.table_name) AS name
+           FROM information_schema.columns c
+           JOIN information_schema.tables t USING (table_schema, table_name)
+           WHERE c.column_name = 'org_id' AND c.table_schema IN ('public', 'staging') AND t.table_type = 'BASE TABLE'
+           ORDER BY 1`,
+        )
+      ).rows.map((r) => r.name),
+    );
+  });
+
+  it("can't read, update or delete any of A's rows", async () => {
+    expect(tables.length).toBeGreaterThanOrEqual(6);
+    const A = alice.orgId;
+    const B = bob.orgId;
+    const results = await asCompany(B, async (db) => {
+      const out: Record<string, number | "denied"> = {};
+      for (const table of tables) {
+        out[`${table}: read A's rows`] = await attempt(db, `SELECT count(*)::int AS n FROM ${table} WHERE org_id = $1`, [A]);
+        out[`${table}: read anyone else's rows`] = await attempt(db, `SELECT count(*)::int AS n FROM ${table} WHERE org_id <> $1`, [B]);
+        out[`${table}: update A's rows`] = await attempt(db, `UPDATE ${table} SET org_id = org_id WHERE org_id = $1`, [A]);
+        out[`${table}: delete A's rows`] = await attempt(db, `DELETE FROM ${table} WHERE org_id = $1`, [A]);
+      }
+      return out;
+    });
+    const got = Object.entries(results).filter(([, r]) => r !== 0 && r !== "denied");
+    expect(got).toEqual([]);
+  });
+
+  it("can't write a row for A into any table", async () => {
+    const A = alice.orgId;
+    const inserts: Record<string, [string, unknown[]]> = {
+      "public.categories": ["INSERT INTO categories (org_id, name) VALUES ($1, 'Matrix')", [A]],
+      "public.customers": ["INSERT INTO customers (org_id, name, email, city) VALUES ($1, 'Matrix', 'matrix@example.com', 'X')", [A]],
+      "public.products": ["INSERT INTO products (org_id, category_id, name, list_price) VALUES ($1, $2, 'Matrix', 1)", [A, aIds.category]],
+      "public.orders": ["INSERT INTO orders (org_id, order_number, customer_id, order_date) VALUES ($1, 'MATRIX-1', $2, '2026-12-01')", [A, aIds.customer]],
+      "public.order_items": ["INSERT INTO order_items (org_id, order_id, product_id, quantity, unit_price) VALUES ($1, $2, $3, 1, 1)", [A, aIds.order, aIds.otherProduct]],
+      "staging.flat_sales": ["INSERT INTO staging.flat_sales (org_id, order_number, product_name) VALUES ($1, 'MATRIX-1', 'Matrix')", [A]],
+    };
+    for (const table of tables) {
+      const insert = inserts[table];
+      if (!insert) {
+        // A table with an org_id this matrix doesn't know how to write to.
+        // The connector role mustn't be able to write it at all, then.
+        const canInsert = await withOwnerDb(
+          async (db) => (await db.query<{ ok: boolean }>("SELECT has_table_privilege('stockroom_app', $1::regclass, 'INSERT') AS ok", [table])).rows[0]?.ok,
+        );
+        expect(canInsert, `${table}: add it to this matrix's inserts`).toBe(false);
+        continue;
+      }
+      const result = await asCompany(bob.orgId, async (db) => {
+        try {
+          await db.query(...insert);
+          return "written";
+        } catch (error) {
+          // 42501 is both "new row violates row-level security policy" and
+          // "permission denied": either way, B could not write A's row.
+          return (error as { code?: string }).code ?? "error";
+        }
+      });
+      expect(result, table).toBe("42501");
+    }
+  });
+
+  it("A still sees its own rows (the matrix is looking at real data)", async () => {
+    const seen = await asCompany(alice.orgId, (db) => attempt(db, "SELECT count(*)::int AS n FROM orders WHERE order_number = 'SECRET-A-1'"));
+    expect(seen).toBe(1);
+  });
+});
+
+/**
+ * Every tool, with arguments that reach every query it can run. `ownRows`
+ * marks the calls whose answer must include A's marked rows when A asks.
+ * A new tool must be added here, or the coverage test below fails.
+ */
+const CALLS: { tool: string; args: Record<string, unknown>; ownRows?: boolean }[] = [
+  { tool: "describe_schema", args: {} },
+  ...QUESTION_NAMES.map((question) => ({
+    tool: "answer_business_question",
+    args: { question, limit: 50 },
+    ownRows: ["top_products", "best_customers", "revenue_by_city", "inactive_customers", "slow_moving_products"].includes(question),
+  })),
+  ...COMPARISON_NAMES.map((comparison) => ({ tool: "compare_designs", args: { comparison }, ownRows: comparison === "revenue_by_city" })),
+  { tool: "list_orders", args: { limit: 50 }, ownRows: true },
+  { tool: "list_orders", args: { customer: "secret" }, ownRows: true },
+  { tool: "list_orders", args: { product: "secret" }, ownRows: true },
+  ...GROUP_BY.map((group_by) => ({ tool: "get_sales_summary", args: { group_by, limit: 24 }, ownRows: group_by !== "month" })),
+  { tool: "list_company_members", args: {} },
+];
+
+async function call(c: Connection, tool: string, args: Record<string, unknown>): Promise<string> {
+  const reply = await rpc(c.accessToken, "tools/call", { name: tool, arguments: args }, tool);
+  expect(reply.error, `${tool} ${JSON.stringify(args)}`).toBeUndefined();
+  return JSON.stringify(reply.result);
+}
+
+describe("data matrix: every tool, as company B", { timeout: 180_000 }, () => {
+  it("covers every tool the server lists", async () => {
+    const reply = await rpc(bob.accessToken, "tools/list", {});
+    const listed = (reply.result?.tools as { name: string }[]).map((t) => t.name).sort();
+    expect([...new Set(CALLS.map((c) => c.tool))].sort()).toEqual(listed);
+  });
+
+  it("finds nothing of A's in any tool's answer", async () => {
+    for (const { tool, args } of CALLS) {
+      const answer = await call(bob, tool, args);
+      expect(answer, `${tool} ${JSON.stringify(args)}`).not.toMatch(MARKER);
+      expect(answer, `${tool} ${JSON.stringify(args)}`).not.toContain(alice.orgId);
+      expect(answer, `${tool} ${JSON.stringify(args)}`).not.toContain(alice.userId);
+    }
+  });
+
+  it("while A, asking the same tools, finds its own rows", async () => {
+    for (const { tool, args, ownRows } of CALLS) {
+      if (!ownRows) continue;
+      const answer = await call(alice, tool, args);
+      expect(answer, `${tool} ${JSON.stringify(args)} should show A's own marked rows`).toMatch(MARKER);
+    }
+  });
+});

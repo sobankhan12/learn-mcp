@@ -1,0 +1,98 @@
+import { describe, expect, it } from "vitest";
+import * as comparisons from "../src/sales/comparisons";
+import * as orders from "../src/sales/orders";
+import * as questions from "../src/sales/questions";
+import * as summary from "../src/sales/summary";
+import { withOwnerDb } from "./helpers/owner-db";
+
+// Checks of the code itself, for the bugs row-level security hides.
+//
+// 1. Every tool query filters on its own company ($1).
+//    If a query forgets `org_id = $1`, the data matrix can't tell: the policy
+//    still hides other companies' rows, so the tool looks right. But the
+//    query is wrong, and the policy is now the only guard. To see what the
+//    query itself would return, this runs every tool query as the owner role,
+//    which on Neon has BYPASSRLS (so no policy filters anything), for a
+//    company that has no data at all. A query that filters correctly returns
+//    nothing (or only zeros). A query that forgot its filter returns other
+//    companies' rows.
+//
+// 2. No tool reaches the database except through forTenant.
+
+/** A company with no rows anywhere. */
+const EMPTY = "query-check-empty-company";
+
+/** Every tool query with parameters for EMPTY. A new query must be added here (see the coverage test). */
+function toolQueries(): { name: string; sql: string; params: unknown[] }[] {
+  const range = [EMPTY, null, null];
+  return [
+    ...questions.QUESTION_NAMES.map((q) => {
+      const { sql, limited } = questions.QUESTIONS[q];
+      return { name: `question ${q}`, sql, params: limited ? [...range, 50] : range };
+    }),
+    ...comparisons.COMPARISON_NAMES.flatMap((c) => [
+      { name: `comparison ${c} (flat)`, sql: comparisons.COMPARISONS[c].flatSql, params: [EMPTY] },
+      { name: `comparison ${c} (normalized)`, sql: comparisons.COMPARISONS[c].normalizedSql, params: [EMPTY] },
+    ]),
+    { name: "list_orders", sql: orders.LIST_ORDERS_SQL, params: [...range, null, null, null, null, 51] },
+    { name: "list_orders count", sql: orders.COUNT_ORDERS_SQL, params: [...range, null, null] },
+    ...summary.GROUP_BY.map((g) => ({ name: `summary by ${g}`, sql: summary.SUMMARY_SQL[g], params: [...range, 24] })),
+    { name: "summary totals", sql: summary.SUMMARY_TOTALS_SQL, params: range },
+  ];
+}
+
+/** Every complete SQL statement the sales modules export (fragments have no SELECT). */
+function exportedStatements(): Set<string> {
+  const found = new Set<string>();
+  const collect = (value: unknown): void => {
+    if (typeof value === "string") {
+      if (/^\s*(WITH|SELECT)\b/i.test(value)) found.add(value);
+    } else if (value && typeof value === "object") {
+      for (const v of Object.values(value)) collect(v);
+    }
+  };
+  for (const module of [comparisons, orders, questions, summary]) collect(module);
+  return found;
+}
+
+/** Zero, null or empty: what a correct query returns for a company with no data. */
+const isEmptyValue = (v: unknown) => v === null || v === 0 || v === "0" || v === "0.00" || v === "";
+
+describe("every tool query filters on the caller's company", () => {
+  it("covers every query the sales modules export", () => {
+    const checked = new Set(toolQueries().map((q) => q.sql));
+    const missing = [...exportedStatements()].filter((sql) => !checked.has(sql));
+    expect(missing, "add these queries to toolQueries() in this test").toEqual([]);
+  });
+
+  it("returns nothing of other companies' when no policy filters it", async () => {
+    const leaks = await withOwnerDb(async (db) => {
+      // This check only means something for a role that bypasses the policies.
+      const bypass = (await db.query<{ b: boolean }>("SELECT rolbypassrls AS b FROM pg_roles WHERE rolname = current_user")).rows[0]?.b;
+      expect(bypass, "the owner role should have BYPASSRLS on Neon").toBe(true);
+
+      const found: string[] = [];
+      for (const { name, sql, params } of toolQueries()) {
+        const { rows } = await db.query<Record<string, unknown>>(sql, params);
+        // compare_designs labels its rows with a fixed key ('orders', 'revenue', ...).
+        const leaked = rows.filter((row) => Object.entries(row).some(([column, v]) => column !== "key" && !isEmptyValue(v)));
+        if (leaked.length > 0) found.push(`${name}: ${leaked.length} row(s) of other companies`);
+      }
+      return found;
+    });
+    expect(leaks).toEqual([]);
+  });
+});
+
+describe("every tool reaches the database through forTenant", () => {
+  // The source of every tool, read at build time.
+  const sources = import.meta.glob("../src/tools/*.ts", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
+
+  it("no tool imports the raw connection (src/db/client)", () => {
+    expect(Object.keys(sources).length).toBeGreaterThan(5);
+    const offenders = Object.entries(sources)
+      .filter(([, source]) => /from\s+["']\.\.\/db\/client["']/.test(source))
+      .map(([file]) => file);
+    expect(offenders, "use forTenant from src/db/tenant instead").toEqual([]);
+  });
+});

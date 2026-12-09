@@ -1,0 +1,61 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "learn-mcp-step-06",
+  "main": "src/index.ts",
+  // Set to the day this step was created, in UTC. Node.js compatibility is on
+  // by default from 2026-08-04, so no nodejs_compat flag is needed.
+  "compatibility_date": "2026-12-08",
+  "observability": { "enabled": true },
+  // Serve only at the workers.dev URL. Preview URLs would add another public
+  // URL for every uploaded version, each with its own copy of this sign-in
+  // server, and their origin doesn't match BETTER_AUTH_URL anyway.
+  "workers_dev": true,
+  "preview_urls": false,
+  // Better Auth imports Zod as "zod/v4" while our code and the MCP SDK import
+  // "zod". Bundled for Workers, the two paths load Zod's classes in an order
+  // where `lazy()` runs before `ZodLazy` exists ("ZodLazy is not a
+  // constructor" at startup). Pointing "zod/v4" at "zod" makes every package
+  // share one copy of Zod 4, which is also smaller.
+  "alias": { "zod/v4": "zod" },
+  // Better Auth's public origin: the issuer, redirects and the MCP resource
+  // (<this URL>/mcp) are built from it. .dev.vars overrides it for local dev.
+  // BETTER_AUTH_SECRET is a secret: `npx wrangler secret put BETTER_AUTH_SECRET`
+  // for production, and .dev.vars locally. Never put it in this file.
+  "vars": {
+    "BETTER_AUTH_URL": "https://learn-mcp-step-06.soban-mcp.workers.dev"
+  },
+  // Business data lives in Neon Postgres, reached with node-postgres (pg)
+  // through Hyperdrive, which keeps a pool of warm connections to Neon close
+  // to the database, so each request skips the TLS and login round trips.
+  // The config points at the step-06 branch's DIRECT string (Hyperdrive does
+  // the pooling, so Neon's pooler isn't needed), logged in as the connector
+  // role stockroom_app (db/migrations/0006), never the owner. Created with:
+  //   npx wrangler hyperdrive create learn-mcp-step-06-neon --caching-disabled \
+  //     --connection-string="postgresql://stockroom_app:<password>@<step-06 direct host>/neondb?sslmode=require"
+  // Query caching is OFF: the cache keys on the SQL text and parameters only,
+  // not on the company set in the transaction, so it could hand one company
+  // another company's rows (book lesson 19.9).
+  // No connection string lives in this file. Locally, `npm run dev` connects
+  // to the step-06-dev branch through the string in the git-ignored .env
+  // (CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE).
+  "hyperdrive": [
+    {
+      "binding": "HYPERDRIVE",
+      "id": "a608d5c66bb64459b0d227d6100f653a"
+    }
+  ],
+  // Better Auth's database: users, sessions, companies, members and OAuth
+  // clients and tokens. D1 holds auth data only; business data never goes
+  // here. Created with:
+  //   npx wrangler d1 create learn-mcp-step-06-auth
+  // Migrations live in ./migrations (generated with `npm run auth:generate`)
+  // and are applied with `npm run db:migrate:local` / `npm run db:migrate:remote`.
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "learn-mcp-step-06-auth",
+      "database_id": "b7b656a0-1517-4207-a55f-8f3af54ed2ef",
+      "migrations_dir": "migrations"
+    }
+  ]
+}
