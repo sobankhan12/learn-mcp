@@ -1,0 +1,16 @@
+{
+  "test-lexicon-v1": {
+    "found": 10,
+    "answerable": 10,
+    "abstained": 2,
+    "offTopic": 2,
+    "threshold": 0.3
+  },
+  "@cf/baai/bge-m3": {
+    "found": 10,
+    "answerable": 10,
+    "abstained": 2,
+    "offTopic": 2,
+    "threshold": 0.5
+  }
+}

@@ -1,0 +1,68 @@
+import { McpServer } from "@modelcontextprotocol/server";
+import { registerAddPolicyDocument } from "./tools/add-policy-document";
+import { registerAnswerBusinessQuestion } from "./tools/answer-business-question";
+import { registerCompanyMembers } from "./tools/company-members";
+import { registerCompanySettings } from "./tools/company-settings";
+import { registerCompareDesigns } from "./tools/compare-designs";
+import { registerCreateOrder } from "./tools/create-order";
+import { registerDescribeSchema } from "./tools/describe-schema";
+import { registerGetSalesSummary } from "./tools/get-sales-summary";
+import { registerListCompanyMembers } from "./tools/list-company-members";
+import { registerListOrders } from "./tools/list-orders";
+import { registerSearchTools } from "./tools/search";
+
+/**
+ * Builds a brand-new MCP server for a single request.
+ *
+ * createMcpHandler calls this on every request. Nothing created here outlives
+ * the request, which is what keeps the server stateless. Business data lives
+ * in Neon Postgres (src/db/client.ts) and auth data in D1; nothing is kept in
+ * memory between requests.
+ *
+ * Every request has one tenant context { orgId, userId, role, tier, requestId },
+ * resolved once from the verified token and the live membership row (see
+ * src/auth/protect-mcp.ts and src/tenant/context.ts). Handlers read it with
+ * getTenant(ctx), never from their arguments.
+ */
+export function createServer(): McpServer {
+  const server = new McpServer(
+    { name: "learn-mcp-step-08", version: "0.1.0" },
+    {
+      // Answers depend on the caller's company, so no shared cache may keep
+      // a list result. This is also the SDK's default; we set it so the
+      // intent is written down.
+      cacheHints: { "resources/list": { ttlMs: 0, cacheScope: "private" } },
+    },
+  );
+
+  // Sales tools over Neon. Each one runs only fixed SQL written in
+  // src/sales/, scoped to the caller's company; the model never sends SQL.
+  registerDescribeSchema(server);
+  registerAnswerBusinessQuestion(server);
+  registerCompareDesigns(server);
+
+  // Paged and summarized views of the same sales data, sized for the
+  // model's context: a page of orders, or totals by month, product or customer.
+  registerListOrders(server);
+  registerGetSalesSummary(server);
+
+  // The one tool that writes: a new order and its lines, in one transaction.
+  registerCreateOrder(server);
+
+  // Admin only: the role check is inside the tool, against the live role.
+  registerListCompanyMembers(server);
+
+  // Step 7: the user's companies (switching means reconnecting), the
+  // company's settings (any member reads, admins change), and admin-only
+  // invitations and removals. None takes a company or user ID as input.
+  registerCompanyMembers(server);
+  registerCompanySettings(server);
+
+  // Step 8: search by meaning over the company's own policies and product
+  // descriptions, citing every result or abstaining.
+  registerSearchTools(server);
+  // Admins only: add a policy, or replace it with a new version.
+  registerAddPolicyDocument(server);
+
+  return server;
+}

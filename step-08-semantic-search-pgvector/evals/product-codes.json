@@ -1,0 +1,8 @@
+{
+  "$comment": "Step 8: questions that name a product by its code or pack size, to compare search by words, by meaning and hybrid (npm run compare:products). Expected: the product's name in the products table.",
+  "questions": [
+    { "question": "Do we have the 1.5L x6 pack in stock?", "expect": "Mineral Water 1.5L x6" },
+    { "question": "What's the price of Size 4 (40)?", "expect": "Diapers Size 4 (40)" },
+    { "question": "How much is the 900g pack?", "expect": "Black Tea 900g" }
+  ]
+}
