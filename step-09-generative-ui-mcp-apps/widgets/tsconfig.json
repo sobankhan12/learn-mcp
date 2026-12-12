@@ -1,0 +1,20 @@
+{
+  // Widgets run in the browser (inside the host's iframe), not in the Worker,
+  // so they get the DOM types and JSX instead of the Workers types.
+  "compilerOptions": {
+    "noEmit": true,
+    "target": "es2022",
+    "lib": ["es2022", "dom", "dom.iterable"],
+    "module": "es2022",
+    "moduleResolution": "bundler",
+    "isolatedModules": true,
+    "jsx": "react-jsx",
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "skipLibCheck": true,
+    "types": ["vite/client"]
+  },
+  // src/widgets/payloads.ts holds the types the widgets read, inferred from
+  // the tools' Zod output schemas, so a tool and its widget can't drift apart.
+  "include": ["./**/*.ts", "./**/*.tsx", "../src/widgets/payloads.ts"]
+}

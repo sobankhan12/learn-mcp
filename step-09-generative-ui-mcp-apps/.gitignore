@@ -1,0 +1,3 @@
+# Rebuilt from widgets/ by npm run build:widgets before every dev, test,
+# typecheck and deploy, so it is never committed (dist/ is ignored at the root).
+src/widgets/bundles.generated.ts

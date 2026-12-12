@@ -1,0 +1,51 @@
+.chart-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin-bottom: 10px;
+}
+
+.chart-totals {
+  display: flex;
+  gap: 18px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.chart-totals strong {
+  display: block;
+  font-size: 16px;
+}
+
+.chart svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+.chart .bar {
+  fill: var(--sr-accent);
+}
+
+.chart .bar:hover {
+  opacity: 0.8;
+}
+
+.chart .label,
+.chart .value {
+  fill: var(--sr-text);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.chart .label.soft {
+  fill: var(--sr-text-soft);
+}
+
+.chart .axis {
+  stroke: var(--sr-border);
+}

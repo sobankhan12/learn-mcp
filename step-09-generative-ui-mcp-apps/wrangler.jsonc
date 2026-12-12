@@ -1,0 +1,100 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "learn-mcp-step-09",
+  "main": "src/index.ts",
+  // Set to the day this step was created, in UTC. Node.js compatibility is on
+  // by default from 2026-08-04, so no nodejs_compat flag is needed.
+  "compatibility_date": "2026-12-11",
+  "observability": { "enabled": true },
+  // Serve only at the workers.dev URL. Preview URLs would add another public
+  // URL for every uploaded version, each with its own copy of this sign-in
+  // server, and their origin doesn't match BETTER_AUTH_URL anyway.
+  "workers_dev": true,
+  "preview_urls": false,
+  // Better Auth imports Zod as "zod/v4" while our code and the MCP SDK import
+  // "zod". Bundled for Workers, the two paths load Zod's classes in an order
+  // where `lazy()` runs before `ZodLazy` exists ("ZodLazy is not a
+  // constructor" at startup). Pointing "zod/v4" at "zod" makes every package
+  // share one copy of Zod 4, which is also smaller.
+  "alias": { "zod/v4": "zod" },
+  // Better Auth's public origin: the issuer, redirects and the MCP resource
+  // (<this URL>/mcp) are built from it. .dev.vars overrides it for local dev.
+  // BETTER_AUTH_SECRET is a secret: `npx wrangler secret put BETTER_AUTH_SECRET`
+  // for production, and .dev.vars locally. Never put it in this file.
+  "vars": {
+    "BETTER_AUTH_URL": "https://learn-mcp-step-09.soban-mcp.workers.dev",
+    // Step 8: which embedder turns text into vectors (src/embeddings/embed.ts).
+    // "bge-m3" calls @cf/baai/bge-m3 through the AI binding below; the tests
+    // set "test" (vitest.config.ts) for the deterministic stand-in.
+    "EMBEDDINGS": "bge-m3"
+  },
+  // Workers AI (step 8): embeds questions and new policy documents with
+  // @cf/baai/bge-m3 (1,024 numbers per text). The binding needs no key: the
+  // Worker's own account pays, after the free 10,000 neurons a day. Workers
+  // AI always runs on Cloudflare, so `npm run dev` uses the real model too
+  // (it needs `wrangler login`); the tests never touch it.
+  "ai": { "binding": "AI" },
+  // Business data lives in Neon Postgres, reached with node-postgres (pg)
+  // through Hyperdrive, which keeps a pool of warm connections to Neon close
+  // to the database, so each request skips the TLS and login round trips.
+  // The config points at the step-09 branch's DIRECT string (Hyperdrive does
+  // the pooling, so Neon's pooler isn't needed), logged in as the connector
+  // role stockroom_app (db/migrations/0006), never the owner. Created with:
+  //   npx wrangler hyperdrive create learn-mcp-step-09-neon --caching-disabled \
+  //     --connection-string="postgresql://stockroom_app:<password>@<step-09 direct host>/neondb?sslmode=require"
+  // Query caching is OFF: the cache keys on the SQL text and parameters only,
+  // not on the company set in the transaction, so it could hand one company
+  // another company's rows (book lesson 19.9).
+  // No connection string lives in this file. Locally, `npm run dev` connects
+  // to the step-09-dev branch through the string in the git-ignored .env
+  // (CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE).
+  //
+  // Step 7: one binding per database (TENANCY.md). HYPERDRIVE is the shared
+  // database, used by every company with no row (or a 'shared' row) in the
+  // tenants table. Each dedicated (enterprise) company gets its own Neon
+  // database and its own binding, HYPERDRIVE_<NAME>, named in its tenants row;
+  // the tenant router (src/db/router.ts) picks it. Every config has caching
+  // off and logs in as that database's own stockroom_app.
+  "hyperdrive": [
+    {
+      "binding": "HYPERDRIVE",
+      "id": "faa078535145413289040b9752d914f3"
+    },
+    {
+      // The enterprise demo company: Neon project learn-mcp-step-07-enterprise,
+      // branch step-09 (made from production). Created with:
+      //   npx wrangler hyperdrive create learn-mcp-step-09-enterprise-demo --caching-disabled \
+      //     --connection-string="postgresql://stockroom_app:<its password>@<its direct host>/neondb?sslmode=require"
+      // Locally: CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE_ENTERPRISE_DEMO
+      // in .env points at that project's step-09-dev branch.
+      "binding": "HYPERDRIVE_ENTERPRISE_DEMO",
+      "id": "c368ec04b7574fe1a31c1c96c7a281eb"
+    }
+  ],
+  // Workers KV: a per-company cache of company settings (step 7). Keys are
+  // built with tenantKey(): org:<orgId>:settings. Neon is the source of
+  // truth; update_company_settings deletes the key after writing. KV may serve
+  // a value up to about a minute old in other locations, which is fine for
+  // settings and is why nothing else is kept here. Created with:
+  //   npx wrangler kv namespace create learn-mcp-step-09-settings
+  "kv_namespaces": [
+    {
+      "binding": "SETTINGS_CACHE",
+      "id": "e553b4eb2b9d44cb84f65b2ac6adb66b"
+    }
+  ],
+  // Better Auth's database: users, sessions, companies, members and OAuth
+  // clients and tokens. D1 holds auth data only; business data never goes
+  // here. Created with:
+  //   npx wrangler d1 create learn-mcp-step-09-auth
+  // Migrations live in ./migrations (generated with `npm run auth:generate`)
+  // and are applied with `npm run db:migrate:local` / `npm run db:migrate:remote`.
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "learn-mcp-step-09-auth",
+      "database_id": "c85f2bd7-0913-43ce-b15e-e47e08f9ecbf",
+      "migrations_dir": "migrations"
+    }
+  ]
+}

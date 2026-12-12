@@ -1,0 +1,75 @@
+/*
+ * Shared look for every widget.
+ *
+ * Colours and fonts come from the host's own variables when it sends them
+ * (useHostStyles writes --color-* and --font-* onto <html>), so the widget
+ * matches the chat around it. The second value in each var() is our fallback
+ * for a host that sends none. data-theme="dark" is set from the host's theme.
+ */
+:root {
+  color-scheme: light;
+  --sr-bg: var(--color-background-primary, #ffffff);
+  --sr-bg-soft: var(--color-background-secondary, #f5f5f4);
+  --sr-text: var(--color-text-primary, #1c1917);
+  --sr-text-soft: var(--color-text-secondary, #57534e);
+  --sr-border: var(--color-border-primary, #e7e5e4);
+  --sr-accent: var(--color-text-info, #2563eb);
+  --sr-danger: var(--color-text-danger, #b91c1c);
+  --sr-radius: var(--border-radius-md, 8px);
+  --sr-font: var(--font-sans, system-ui, -apple-system, "Segoe UI", sans-serif);
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --sr-bg: var(--color-background-primary, #1c1917);
+  --sr-bg-soft: var(--color-background-secondary, #292524);
+  --sr-text: var(--color-text-primary, #fafaf9);
+  --sr-text-soft: var(--color-text-secondary, #a8a29e);
+  --sr-border: var(--color-border-primary, #44403c);
+  --sr-accent: var(--color-text-info, #60a5fa);
+  --sr-danger: var(--color-text-danger, #f87171);
+}
+
+html,
+body {
+  margin: 0;
+  background: transparent;
+  color: var(--sr-text);
+  font: 14px/1.45 var(--sr-font);
+}
+
+/* The host's safe area (set by use-stockroom-app.ts), 0 when it sends none. */
+body {
+  padding: var(--sr-safe-top, 0) var(--sr-safe-right, 0) var(--sr-safe-bottom, 0) var(--sr-safe-left, 0);
+}
+
+button {
+  font: inherit;
+  color: var(--sr-text);
+  background: var(--sr-bg-soft);
+  border: 1px solid var(--sr-border);
+  border-radius: var(--sr-radius);
+  padding: 6px 12px;
+  cursor: pointer;
+}
+
+button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.sr-card {
+  background: var(--sr-bg);
+  border: 1px solid var(--sr-border);
+  border-radius: var(--sr-radius);
+  padding: 12px 14px;
+}
+
+.sr-muted {
+  color: var(--sr-text-soft);
+  font-size: 12px;
+}
+
+.sr-error {
+  color: var(--sr-danger);
+}
