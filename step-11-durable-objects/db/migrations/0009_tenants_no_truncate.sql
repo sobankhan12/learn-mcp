@@ -1,0 +1,12 @@
+-- 0009: nobody may TRUNCATE the tenants table, the same rule 0007 set for
+-- every business table (TRUNCATE skips row-level security entirely).
+--
+-- 0007's ALTER DEFAULT PRIVILEGES was meant to cover tables made later, but a
+-- table's owner always gets every right on a table it creates, so 0008's
+-- tenants table still let the owner TRUNCATE it.
+-- test/row-level-security.test.ts caught it. 0008 had already been applied,
+-- so the fix is this new file, not an edit to 0008 (an edited migration would
+-- leave databases that ran the old one behind).
+--
+-- A new table with an org_id needs this line in the migration that creates it.
+REVOKE TRUNCATE ON public.tenants FROM PUBLIC, stockroom_app, CURRENT_USER;
