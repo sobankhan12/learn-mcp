@@ -1,0 +1,22 @@
+{
+  "$comment": "Step 8 retrieval question set (book lesson 19.16). Six questions per company, in a user's own words rather than the policy's: five the policies answer (expect the document and the line the rule starts on) and one they don't (expect \"abstain\"). Each company's questions are asked against that company's policies only. Changing a question, a policy or the threshold changes the numbers: run npm run eval:retrieval before committing.",
+  "companies": {
+    "demo-company": "standard",
+    "enterprise-demo": "enterprise"
+  },
+  "questions": [
+    { "company": "demo-company", "question": "Can I knock 12% off for a brand new client's first purchase?", "expect": { "document": "discounts", "line": 7 } },
+    { "company": "demo-company", "question": "Who has to sign off before I give a bigger discount than I'm allowed on my own?", "expect": { "document": "discounts", "line": 5 } },
+    { "company": "demo-company", "question": "A shop wants to send back boxes it never opened from last week's delivery. Do they get their money back?", "expect": { "document": "returns", "line": 4 } },
+    { "company": "demo-company", "question": "How long can a bill stay unpaid before the customer's account gets frozen?", "expect": { "document": "credit-terms", "line": 7 } },
+    { "company": "demo-company", "question": "Is there a penalty when a client pays more than a month late?", "expect": { "document": "credit-terms", "line": 8 } },
+    { "company": "demo-company", "question": "What's the weather going to be like in Karachi tomorrow?", "expect": "abstain" },
+
+    { "company": "enterprise-demo", "question": "Who needs to approve a discount bigger than 25%?", "expect": { "document": "discounts", "line": 6 } },
+    { "company": "enterprise-demo", "question": "A buyer has a yearly contract with us. Which discount do they get?", "expect": { "document": "discounts", "line": 9 } },
+    { "company": "enterprise-demo", "question": "A customer opened a kettle and it turned out to be broken. Can they still send it back?", "expect": { "document": "returns", "line": 5 } },
+    { "company": "enterprise-demo", "question": "How quickly does the money come back to the customer after a return?", "expect": { "document": "returns", "line": 8 } },
+    { "company": "enterprise-demo", "question": "Can a brand new client buy now and pay later?", "expect": { "document": "credit-terms", "line": 4 } },
+    { "company": "enterprise-demo", "question": "Can you suggest a good recipe for chicken biryani?", "expect": "abstain" }
+  ]
+}
