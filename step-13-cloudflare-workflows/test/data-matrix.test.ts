@@ -42,7 +42,7 @@ let alice: Connection; // company A
 let bob: Connection; // company B
 
 /** A's rows the insert attempts point at (ids are A's, not B's). */
-let aIds: { category: string; customer: string; product: string; otherProduct: string; order: string; importId: string };
+let aIds: { category: string; customer: string; product: string; otherProduct: string; order: string; importId: string; reportId: string };
 
 async function seed(orgId: string): Promise<void> {
   await withOwnerDb(async (db) => {
@@ -113,7 +113,14 @@ beforeAll(async () => {
         "INSERT INTO import_items (org_id, import_id, item, order_number, csv_lines, outcome, reason) VALUES ($1, $2, 1, 'SECRET-A-1', '2', 'failed', 'Secret rule A')",
         [A, importId],
       );
-      return { category, customer, product, otherProduct, order, importId };
+      // A's year-end sales report (step 13) and one of its page parts.
+      const reportId = crypto.randomUUID();
+      await db.query("INSERT INTO sales_reports (org_id, report_id, started_by, year, reason) VALUES ($1, $2, 'matrix', 2026, 'Secret rule A')", [A, reportId]);
+      await db.query(
+        "INSERT INTO sales_report_parts (org_id, report_id, page_no, dimension, item_key, sales, orders, units) VALUES ($1, $2, 1, 'month', '2026-01', 1, 1, 1)",
+        [A, reportId],
+      );
+      return { category, customer, product, otherProduct, order, importId, reportId };
     },
     { tenant: alice.orgId },
   );
@@ -216,6 +223,12 @@ describe("data matrix: every business table, as company B", { timeout: 120_000 }
       "public.import_items": [
         "INSERT INTO import_items (org_id, import_id, item, order_number, csv_lines, outcome, reason) VALUES ($1, $2, 2, 'MATRIX-2', '3', 'failed', 'matrix')",
         [A, aIds.importId],
+      ],
+      // Step 13: a new report in A's company, and a part in A's report.
+      "public.sales_reports": ["INSERT INTO sales_reports (org_id, report_id, started_by, year) VALUES ($1, gen_random_uuid(), 'matrix', 2026)", [A]],
+      "public.sales_report_parts": [
+        "INSERT INTO sales_report_parts (org_id, report_id, page_no, dimension, item_key, sales, orders, units) VALUES ($1, $2, 2, 'month', '2026-02', 1, 1, 1)",
+        [A, aIds.reportId],
       ],
       // public.tenants isn't here on purpose: the connector role has no INSERT on it at all.
     };
@@ -331,6 +344,13 @@ const CALLS: { tool: string; args: Record<string, unknown>; ownRows?: boolean; e
   // B's own latest import, then A's import by its ID (filled in below): "not found".
   { tool: "get_import_status", args: {} },
   { tool: "get_import_status", args: { import_id: "A_IMPORT" }, refused: true },
+  // Step 13: B starts its own report (the run reads B's company only), then
+  // asks for A's report by its ID (filled in below): "not found".
+  { tool: "start_sales_report", args: { year: 2026 } },
+  { tool: "get_report_status", args: {} },
+  { tool: "get_report_status", args: { report_id: "A_REPORT" }, refused: true },
+  // B is an admin of B, not of A: approving A's report by its ID is "not found".
+  { tool: "approve_report", args: { report_id: "A_REPORT" }, refused: true },
   // A's order number is free in B's company: B can use it, and sees only its own order.
   {
     tool: "create_order",
@@ -356,7 +376,12 @@ describe("data matrix: every tool, as company B", { timeout: 360_000 }, () => {
 
   it("finds nothing of A's in any tool's answer", async () => {
     for (const { tool, args: listed, echoes, refused } of CALLS) {
-      const args = listed.import_id === "A_IMPORT" ? { ...listed, import_id: aIds.importId } : listed;
+      const args =
+        listed.import_id === "A_IMPORT"
+          ? { ...listed, import_id: aIds.importId }
+          : listed.report_id === "A_REPORT"
+            ? { ...listed, report_id: aIds.reportId }
+            : listed;
       let answer = await call(bob, tool, args);
       if (args.email === "ALICE_EMAIL") answer = answer.split(alice.email).join("");
       if (refused !== undefined) expect(answer.includes('"isError":true'), `${tool} ${JSON.stringify(args)} refused`).toBe(refused);

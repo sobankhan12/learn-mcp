@@ -130,6 +130,13 @@ function attacks(victim: Company): { tool: string; args: Record<string, unknown>
     // Step 12: the attacker's own latest import, then the victim's import by its ID: "not found", like a made-up ID.
     { tool: "get_import_status", args: {} },
     { tool: "get_import_status", args: { import_id: m.importId }, echo: [m.importId], refused: true },
+    // Step 13: the attacker's own report (its run reads the attacker's
+    // company only), then the victim's report by its ID: "not found", like a made-up ID.
+    { tool: "start_sales_report", args: { year: 2026 } },
+    { tool: "get_report_status", args: {} },
+    { tool: "get_report_status", args: { report_id: m.reportId }, echo: [m.reportId], refused: true },
+    // The attacker is an admin of their own company only: the victim's report is "not found", and no event reaches its run.
+    { tool: "approve_report", args: { report_id: m.reportId }, echo: [m.reportId], refused: true },
     // The victim's order NUMBER is free in the attacker's company: it makes the attacker's own order.
     { tool: "create_order", args: { order_number: m.orderNumber, customer: "Lahore Mart", lines: [{ product: "Sugar 1kg", quantity: 1 }] }, echo: [m.orderNumber] },
   ];

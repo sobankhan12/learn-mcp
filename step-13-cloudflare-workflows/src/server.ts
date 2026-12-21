@@ -11,6 +11,7 @@ import { registerDescribeSchema } from "./tools/describe-schema";
 import { registerDraftTools } from "./tools/draft-order";
 import { registerBulkImportOrders } from "./tools/bulk-import-orders";
 import { registerGetImportStatus } from "./tools/get-import-status";
+import { registerSalesReportTools } from "./tools/sales-report";
 import { registerGetSalesSummary } from "./tools/get-sales-summary";
 import { registerListCompanyMembers } from "./tools/list-company-members";
 import { registerListOrders } from "./tools/list-orders";
@@ -65,6 +66,11 @@ export function createServer(): McpServer {
   // this same Worker saves them.
   registerBulkImportOrders(server);
   registerGetImportStatus(server);
+
+  // Step 13: year-end sales reports. start_sales_report starts the
+  // generate_sales_report Workflow (in this same Worker) and returns its run
+  // ID at once; get_report_status follows it.
+  registerSalesReportTools(server);
 
   // Admin only: the role check is inside the tool, against the live role.
   registerListCompanyMembers(server);

@@ -27,6 +27,19 @@ export default defineConfig(({ mode }) => ({
     // It replaces Wrangler's "migrations" list.
     exports: {
       UserState: exports.durableObject({ storage: "sqlite" }),
+      // Step 13: the generate_sales_report Workflow (src/reports/workflow.ts,
+      // WORKFLOWS.md). The map key is the exported class; "name" is the
+      // Workflow's stable identity, which instances and their saved steps
+      // belong to, so never rename it once runs exist. Cloudflare creates the
+      // Workflow on the first deploy: nothing to create by hand.
+      SalesReportWorkflow: exports.workflow({
+        name: "learn-mcp-step-13-sales-report",
+        // At most 5 reports BUILDING at once, so reports never take all of
+        // Neon's connections from the chat tools. Instances that are
+        // waiting (for approval, from prompt 5) don't count. The free plan
+        // allows 100 running instances per account.
+        concurrency: { limit: 5 },
+      }),
     },
     // Serve only at the workers.dev URL. Preview URLs would add another public
     // URL for every uploaded version, each with its own copy of this sign-in
@@ -124,18 +137,18 @@ export default defineConfig(({ mode }) => ({
       // database and its own binding, HYPERDRIVE_<NAME>, named in its tenants row;
       // the tenant router (src/db/router.ts) picks it. Every config has caching
       // off and logs in as that database's own stockroom_app.
-      HYPERDRIVE: bindings.hyperdrive({ id: "aa2250f0d47e4b2baed8279fbb65163f" }),
+      HYPERDRIVE: bindings.hyperdrive({ id: "d584ea978fa84e54ae30717ca5d299a8" }),
       // The enterprise demo company (learn-mcp-step-13-enterprise-demo): Neon
       // project learn-mcp-step-12-enterprise, branch step-13. Locally,
       // CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE_ENTERPRISE_DEMO
       // in .env points at that project's step-13-dev branch.
-      HYPERDRIVE_ENTERPRISE_DEMO: bindings.hyperdrive({ id: "14d384f7de0f4ed7bdec8f64f890fde0" }),
+      HYPERDRIVE_ENTERPRISE_DEMO: bindings.hyperdrive({ id: "926fe1b4459b42839ff723929a6ba7e0" }),
       // Workers KV (learn-mcp-step-13-settings): a per-company cache of company
       // settings (step 7). Keys are built with tenantKey(): org:<orgId>:settings.
       // Neon is the source of truth; update_company_settings deletes the key
       // after writing. KV may serve a value up to about a minute old in other
       // locations, which is fine for settings and is why nothing else is kept here.
-      SETTINGS_CACHE: bindings.kv({ id: "9bd1b9ebf8d54abf9821d278645a995c" }),
+      SETTINGS_CACHE: bindings.kv({ id: "cd01e34a2a004f4b8743b82bc86759ac" }),
       // Better Auth's database: users, sessions, companies, members and OAuth
       // clients and tokens. D1 holds auth data only; business data never goes
       // here. Migrations live in ./migrations (generated with `npm run
@@ -153,7 +166,11 @@ export default defineConfig(({ mode }) => ({
       // The step number in the queue names keeps step 13, which copies this
       // config, from taking step 12's messages: a queue has one consumer.
       ORDER_IMPORTS: bindings.queue({ name: "learn-mcp-step-13-order-imports" }),
-      DB: bindings.d1({ name: "learn-mcp-step-13-auth", id: "8d039243-3e9c-41e3-ac7f-d602c2eff89e" }),
+      // Step 13: the tools start and look up report runs through this binding:
+      // env.SALES_REPORT.create({ id, params }), .get(id), instance.status().
+      // The Workflow lives in this same Worker, the one that serves /mcp.
+      SALES_REPORT: bindings.workflow({ name: "learn-mcp-step-13-sales-report", worker: "learn-mcp-step-13", exportName: "SalesReportWorkflow" }),
+      DB: bindings.d1({ name: "learn-mcp-step-13-auth", id: "40e27c2b-aafc-4e17-9b7e-00263657a8fe" }),
     },
   },
 }));

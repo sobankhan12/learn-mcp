@@ -136,7 +136,7 @@ describe("every write tool checks the limit first", () => {
         if (!/withWriteLimit\(async \(/.test(block)) missing.push(`${name} (${file})`);
       }
     }
-    expect(writeTools, "the server should have its 10 write tools").toBe(10);
+    expect(writeTools, "the server should have its 12 write tools").toBe(12);
     expect(missing, "wrap these handlers in withWriteLimit").toEqual([]);
   });
 });

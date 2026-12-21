@@ -40,6 +40,8 @@ export interface Company {
     description: string;
     /** Step 12: a bulk import started by this company's admin, with one failed order naming the marked customer. */
     importId: string;
+    /** Step 13: a built year-end report, awaiting approval, whose top customer is the marked customer. */
+    reportId: string;
   };
   /** Matches any of this company's marked values in an answer. */
   marker: RegExp;
@@ -73,6 +75,7 @@ async function seedCompany(orgId: string, adminId: string, label: "S" | "D", dat
     rule: `Secret ${label} rule: a sales rep may give a secret discount of 77% off to the warehouse cats.`,
     description: `Secret ${label} description: a velvet hat for the warehouse cats.`,
     importId: crypto.randomUUID(),
+    reportId: crypto.randomUUID(),
   };
   const [ruleVector, descriptionVector] = testEmbed([marked.rule, marked.description]).map(toSqlVector);
   marked.orderId = await withOwnerDb(
@@ -129,6 +132,21 @@ async function seedCompany(orgId: string, adminId: string, label: "S" | "D", dat
       await db.query(
         "INSERT INTO import_items (org_id, import_id, item, order_number, csv_lines, outcome, reason) VALUES ($1, $2, 1, $3, '2', 'failed', $4)",
         [orgId, marked.importId, marked.orderNumber, `No customer "${marked.customer}" in your company.`],
+      );
+      // Step 13: the admin's finished report, naming the marked customer and product.
+      const report = {
+        year: 2026,
+        total_sales: "6993.00",
+        total_orders: 1,
+        total_units: 7,
+        months: Array.from({ length: 12 }, (_, i) => ({ month: `2026-${String(i + 1).padStart(2, "0")}`, sales: i === 10 ? "6993.00" : "0.00", orders: i === 10 ? 1 : 0 })),
+        best_month: "2026-11",
+        top_products: [{ product: marked.product, sales: "6993.00", orders: 1, units: 7 }],
+        top_customers: [{ customer: marked.customer, sales: "6993.00", orders: 1 }],
+      };
+      await db.query(
+        "INSERT INTO sales_reports (org_id, report_id, started_by, year, status, current_step, report) VALUES ($1, $2, $3, 2026, 'awaiting_approval', 'save-report', $4::jsonb)",
+        [orgId, marked.reportId, adminId, JSON.stringify(report)],
       );
       return String(order);
     },

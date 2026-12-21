@@ -8,6 +8,7 @@ import * as imports from "../src/sales/imports";
 import * as orders from "../src/sales/orders";
 import * as playbook from "../src/settings/playbook";
 import * as questions from "../src/sales/questions";
+import * as reports from "../src/sales/reports";
 import * as summary from "../src/sales/summary";
 import { withOwnerDb } from "./helpers/owner-db";
 
@@ -66,6 +67,16 @@ function toolQueries(): { name: string; sql: string; params: unknown[] }[] {
     { name: "import status", sql: imports.IMPORT_STATUS_SQL, params: [EMPTY, "query-check-user", null] },
     { name: "import failures", sql: imports.IMPORT_FAILURES_SQL, params: [EMPTY, "00000000-0000-4000-8000-000000000000", 10] },
     { name: "import failure reasons", sql: imports.IMPORT_FAILURE_REASONS_SQL, params: [EMPTY, "00000000-0000-4000-8000-000000000000", 5] },
+    // Step 13: the sales report Workflow. The page query also INSERTs its
+    // parts; for a company with no orders it reads nothing and writes nothing.
+    { name: "report: find", sql: reports.FIND_REPORT_SQL, params: [EMPTY, "00000000-0000-4000-8000-000000000000"] },
+    { name: "report: plan pages", sql: reports.PLAN_PAGES_SQL, params: [EMPTY, 2026] },
+    { name: "report: read page", sql: reports.READ_PAGE_SQL, params: [EMPTY, "00000000-0000-4000-8000-000000000000", 2026, 1, "0", "9223372036854775807", 200] },
+    { name: "report: totals", sql: reports.COMPUTE_TOTALS_SQL, params: [EMPTY, "00000000-0000-4000-8000-000000000000", 10] },
+    { name: "publish: the report now", sql: reports.REPORT_STATE_SQL, params: [EMPTY, "00000000-0000-4000-8000-000000000000"] },
+    { name: "start_sales_report: running report", sql: reports.FIND_RUNNING_REPORT_SQL, params: [EMPTY, 2026] },
+    { name: "get_report_status (latest)", sql: reports.REPORT_STATUS_SQL, params: [EMPTY, "query-check-user", null] },
+    { name: "get_report_status (by id)", sql: reports.REPORT_STATUS_SQL, params: [EMPTY, "query-check-user", "00000000-0000-4000-8000-000000000000"] },
   ];
 }
 
@@ -79,7 +90,7 @@ function exportedStatements(): Set<string> {
       for (const v of Object.values(value)) collect(v);
     }
   };
-  for (const module of [comparisons, createOrder, orders, questions, summary, policySearch, policyDocuments, playbook, imports]) collect(module);
+  for (const module of [comparisons, createOrder, orders, questions, summary, policySearch, policyDocuments, playbook, imports, reports]) collect(module);
   return found;
 }
 

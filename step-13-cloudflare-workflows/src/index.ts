@@ -8,6 +8,9 @@ import { createServer } from "./server";
 // Step 11: the Durable Object class must be exported from the Worker's main
 // module, so the runtime can find it (exports.UserState in cloudflare.config.ts).
 export { UserState } from "./state/user-state";
+// Step 13: the Workflow class, exported from the main module for the same
+// reason (exports.SalesReportWorkflow in cloudflare.config.ts).
+export { SalesReportWorkflow } from "./reports/workflow";
 
 /**
  * Root discovery paths some clients try, mapped to where Better Auth serves
