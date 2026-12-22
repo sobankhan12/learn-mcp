@@ -1,0 +1,21 @@
+order_number,order_date,customer,product,quantity
+IMP-1001,2026-12-10,Lahore Mart,Sugar 1kg,20
+IMP-1001,2026-12-10,Lahore Mart,Cooking Oil 5L,4
+IMP-1002,2026-12-11,Karachi Foods,Basmati Rice 5kg,6
+IMP-1002,2026-12-11,Karachi Foods,Black Tea 900g,3
+IMP-1003,,"Faisal Cash & Carry",Atta Flour 10kg,10
+IMP-1004,2026-12-12,Clifton Deli,Mango Juice 1L,24
+IMP-1004,2026-12-12,Clifton Deli,"Mineral Water 1.5L x6",5
+IMP-1005,2026-12-12,Peshawar Traders,Red Lentils 1kg,12
+IMP-1006,2026-12-13,Indus Grocers,Dish Soap 750ml,8
+IMP-1007,2026-12-13,Sialkot Wholesale,Laundry Powder 2kg,7
+IMP-1008,2026-12-14,Rawal Mini Mart,Toothpaste 150g,15
+IMP-1101,2026-12-14,Hyderabad Bazaar,Sugar 1kg,5
+IMP-1102,2026-12-14,Multan Corner Shop,Golden Ghee 1kg,2
+IMP-1103,2099-01-01,Margalla Superstore,Shampoo 400ml,3
+IMP-1104,2026-12-15,Quetta General Store,Bath Soap 4-Pack,many
+IMP-1105,2026-12-15,Lahore Mart,Sugar 1kg,2
+IMP-1105,2026-12-15,Karachi Foods,Sugar 1kg,1
+IMP-1106,2026-12-15,Gulberg Pharmacy & Store,Baby Wipes 72,4
+IMP-1106,2026-12-15,Gulberg Pharmacy & Store,Baby Wipes 72,2
+1234,2026-12-15,Lahore Mart,Sugar 1kg,1

@@ -1,0 +1,5 @@
+# Copy this file to .dev.vars (git-ignored, never committed) for local dev.
+# Only secrets go here: the local BETTER_AUTH_URL is in cloudflare.config.ts.
+# Generate your own, e.g.: node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"
+BETTER_AUTH_SECRET=replace-with-a-random-32-byte-secret
+# The database connection for local dev is NOT here: see .env.example.

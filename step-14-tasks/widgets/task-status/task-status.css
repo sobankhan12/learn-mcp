@@ -1,0 +1,133 @@
+.ts-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.ts-badge {
+  font-size: 12px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--sr-border);
+  color: var(--sr-text-soft);
+  white-space: nowrap;
+}
+
+.ts-badge.published,
+.ts-badge.awaiting_approval {
+  color: var(--sr-accent);
+  border-color: var(--sr-accent);
+}
+
+.ts-badge.failed,
+.ts-badge.refused,
+.ts-badge.expired,
+.ts-badge.cancelled {
+  color: var(--sr-danger);
+  border-color: var(--sr-danger);
+}
+
+.ts-bar {
+  height: 8px;
+  border-radius: 999px;
+  background: var(--sr-bg-soft);
+  overflow: hidden;
+}
+
+.ts-fill {
+  height: 100%;
+  background: var(--sr-accent);
+  transition: width 0.4s ease;
+}
+
+/* Waiting for the user, not for the server: a paler bar. */
+.ts-bar.waiting .ts-fill {
+  opacity: 0.5;
+}
+
+.ts-step {
+  margin: 6px 0 0;
+}
+
+.ts-totals {
+  display: flex;
+  gap: 18px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.ts-totals strong {
+  display: block;
+  font-size: 16px;
+}
+
+.ts-months {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin-bottom: 10px;
+}
+
+.ts-col {
+  fill: var(--sr-accent);
+}
+
+.ts-col:hover {
+  opacity: 0.8;
+}
+
+.ts-axis {
+  fill: var(--sr-text-soft);
+  font-size: 11px;
+}
+
+.ts-lists {
+  display: flex;
+  gap: 24px;
+  flex-wrap: wrap;
+}
+
+.ts-lists ol {
+  margin: 4px 0 8px;
+  padding-left: 18px;
+}
+
+.ts-ask {
+  margin: 0 0 10px;
+}
+
+.ts-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 10px 18px;
+  margin-bottom: 14px;
+  padding: 10px 12px;
+  background: var(--sr-bg-soft);
+  border-radius: var(--sr-radius);
+  font-variant-numeric: tabular-nums;
+}
+
+.ts-facts strong {
+  display: block;
+}
+
+.ts-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.ts-primary {
+  background: var(--sr-accent);
+  border-color: var(--sr-accent);
+  color: var(--sr-bg);
+  font-weight: 600;
+}
+
+.ts-badge.needs_confirmation {
+  color: var(--sr-accent);
+  border-color: var(--sr-accent);
+}
