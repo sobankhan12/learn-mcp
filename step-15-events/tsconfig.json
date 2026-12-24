@@ -1,0 +1,19 @@
+{
+  "compilerOptions": {
+    // TypeScript only type-checks; Vite bundles the code.
+    "noEmit": true,
+    "target": "es2024",
+    "lib": ["es2024"],
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "isolatedModules": true,
+    // cloudflare.config.ts imports ./src/index.ts by its full file name.
+    "allowImportingTsExtensions": true,
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "skipLibCheck": true,
+    // Worker runtime types come from `cf workers types` (.cloudflare/types, git-ignored).
+    "types": ["node"]
+  },
+  "include": ["src/**/*.ts", "cloudflare.config.ts", ".cloudflare/types"]
+}
